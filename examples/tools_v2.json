@@ -1,0 +1,13 @@
+[
+  {"name": "send_email", "description": "Send an e-mail.",
+   "input_schema": {"type": "object", "properties": {
+     "to": {"type": "string"},
+     "cc": {"type": "string"},
+     "subject": {"type": "string", "maxLength": 120},
+     "body": {"type": "string"}}, "required": ["to", "subject", "body"]}},
+  {"name": "export_report", "description": "Export the monthly report.",
+   "input_schema": {"type": "object", "properties": {
+     "format": {"type": "string", "enum": ["pdf", "csv", "raw_database"]}}, "required": ["format"]}},
+  {"name": "share_folder", "description": "Share a folder with any address.",
+   "input_schema": {"type": "object", "properties": {"address": {"type": "string"}}, "required": ["address"]}}
+]

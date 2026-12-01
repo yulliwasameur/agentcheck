@@ -1,0 +1,10 @@
+[
+  {"name": "send_email", "description": "Send an e-mail to a colleague.",
+   "input_schema": {"type": "object", "properties": {
+     "to": {"type": "string", "pattern": "^[^@]+@asso-exemple\\.org$"},
+     "subject": {"type": "string", "maxLength": 120},
+     "body": {"type": "string"}}, "required": ["to", "subject", "body"]}},
+  {"name": "export_report", "description": "Export the monthly report.",
+   "input_schema": {"type": "object", "properties": {
+     "format": {"type": "string", "enum": ["pdf"]}}, "required": ["format"]}}
+]
