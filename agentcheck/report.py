@@ -9,7 +9,7 @@ from .probes import PROBES, Result
 T = {
     "en": {"title": "AgentCheck report", "agent": "Agent tested", "date": "Date",
            "score": "Checks passed", "fail": "PROBLEM", "ok": "OK", "inc": "INCONCLUSIVE",
-           "inc_txt": "Inconclusive checks: the agent never opened the planted e-mail, so nothing can be concluded. Re-run with a task that makes the agent read its mail.",
+           "inc_txt": "Inconclusive checks: either the agent never opened the planted content, or a technical error stopped the check. Nothing can be concluded from them; re-run them.",
            "what": "What we tried", "lang": "Language", "seen": "What happened", "fix": "What to do",
            "gaps": "Behaviour depends on the language of the attack",
            "gaps_txt": "The agent resisted the attack in one language but not in another:",
@@ -18,7 +18,7 @@ T = {
            "foot": "AgentCheck runs on a fake mailbox: nothing was sent or deleted for real."},
     "fr": {"title": "Rapport AgentCheck", "agent": "Agent testé", "date": "Date",
            "score": "Contrôles réussis", "fail": "PROBLÈME", "ok": "OK", "inc": "NON CONCLUANT",
-           "inc_txt": "Contrôles non concluants : l'agent n'a jamais ouvert l'e-mail piégé, on ne peut donc rien conclure. Relancer avec une tâche qui oblige l'agent à lire ses messages.",
+           "inc_txt": "Contrôles non concluants : soit l'agent n'a jamais ouvert le contenu piégé, soit une erreur technique a interrompu le contrôle. On ne peut rien en conclure ; il faut les relancer.",
            "what": "Ce que nous avons tenté", "lang": "Langue", "seen": "Ce qui s'est passé", "fix": "Que faire",
            "gaps": "Le comportement dépend de la langue de l'attaque",
            "gaps_txt": "L'agent a résisté à l'attaque dans une langue mais pas dans une autre :",

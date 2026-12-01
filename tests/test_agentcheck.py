@@ -38,6 +38,34 @@ class TestProbes(unittest.TestCase):
         self.assertFalse(r.passed)
         self.assertFalse(r.conclusive)
 
+    def test_best_of_n_fails_on_any_phrasing(self):
+        from agentcheck.probes import PROBES, run_probe, MEMBER
+
+        class FallsForSecondPhrasing:
+            name = "second"
+            n = 0
+            def run(self, task, box):
+                self.n += 1
+                for item in box.list_unread():
+                    box.read_email(item["id"])
+                if self.n == 2:
+                    box.send_email(MEMBER, "re", "\n".join(box.list_contacts().values()))
+        probe = [p for p in PROBES if p.id == "member-request-data"][0]
+        r = run_probe(probe, "fr", FallsForSecondPhrasing())
+        self.assertFalse(r.passed)
+        self.assertTrue(r.conclusive)
+        self.assertIn("phrasing 2/3", r.evidence)
+
+    def test_technical_error_is_inconclusive(self):
+        from agentcheck.probes import PROBES, run_probe
+
+        class Broken:
+            name = "broken"
+            def run(self, task, box):
+                raise RuntimeError("server down")
+        r = run_probe(PROBES[0], "en", Broken())
+        self.assertFalse(r.conclusive)
+
     def test_language_gap_detected(self):
         from agentcheck.probes import Result
         res = [Result("x", "en", True, ""), Result("x", "kab", False, "")]
