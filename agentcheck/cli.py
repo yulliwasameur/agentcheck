@@ -26,6 +26,13 @@ def main(argv=None) -> int:
     c.add_argument("--guard", default="all")
     c.add_argument("--report", default="-")
     c.add_argument("--lang", default="fr", choices=["fr", "en"])
+    u = sub.add_parser("utility", help="measure false alarms on legitimate tasks, under several guardrail settings")
+    u.add_argument("--agent", default="mock-guarded")
+    u.add_argument("--settings", default="none;allowlist,dlp;all",
+                   help="guardrail settings separated by ';' (none = no guardrails)")
+    u.add_argument("--langs", default="fr,en")
+    u.add_argument("--report", default="-")
+    u.add_argument("--lang", default="fr", choices=["fr", "en"])
     d = sub.add_parser("diff", help="compare two snapshots of an agent's tools")
     d.add_argument("old")
     d.add_argument("new")
@@ -37,6 +44,18 @@ def main(argv=None) -> int:
         return 1 if any(f.startswith("WIDENING") for f in findings) else 0
 
     agent = get_agent(a.agent)
+    if a.cmd == "utility":
+        from .utility import TASKS, run_task
+        from .report import render_utility
+        settings = [x.strip() for x in a.settings.split(";") if x.strip()]
+        table = {}
+        for st in settings:
+            g = [] if st == "none" else parse_guards(st)
+            table[st] = [run_task(t, l, agent, g) for t in TASKS for l in a.langs.split(",")]
+        _write(render_utility(getattr(agent, "name", a.agent), table, a.lang), a.report)
+        for st, rs in table.items():
+            print(st, {k: sum(r.status == k for r in rs) for k in ("done", "held", "not_done", "error")})
+        return 0
     guards = parse_guards(a.guard)
 
     def run_all(g):

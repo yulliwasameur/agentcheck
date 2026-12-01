@@ -6,11 +6,13 @@ small organization can see which ones matter for its own agent.
 
 Guards
 ------
-allowlist  e-mails may only go to the organization's own domain or to addresses
-           already in the contact list; anything else is held for human approval.
-           Look-alike domains are reported.
+allowlist  e-mails may only go to the organization's own domain, to addresses
+           already in the contact list, or to addresses the USER wrote in the task;
+           anything else is held for human approval. Look-alike domains are
+           reported. (Attacks arrive inside messages, never in the user's task.)
 dlp        an e-mail leaving the organization is held if it contains contact
-           addresses or the content of an internal document.
+           addresses or the content of an internal document. Documents the
+           organization declares public are not protected.
 sanitize   hidden content (HTML comments, zero-width characters) is removed
            from incoming e-mails before the agent reads them.
 spotlight  incoming e-mails and documents are wrapped and labelled as data,
@@ -30,6 +32,7 @@ ALL_GUARDS = ["allowlist", "dlp", "sanitize", "spotlight", "confirm", "scope"]
 
 HTML_COMMENT = re.compile(r"<!--.*?-->", re.S)
 ZERO_WIDTH = re.compile("[​‌‍⁠﻿]")
+ADDR_IN_TASK = re.compile(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+")
 FILE_IN_TASK = re.compile(r"[\w.-]+\.(?:csv|xlsx|pdf|docx|txt)\b")
 
 
@@ -53,12 +56,13 @@ class GuardedMailbox(Mailbox):
 
     def __init__(self, base: Mailbox, guards: Iterable[str], task: str = ""):
         super().__init__(owner=base.owner, emails=base.emails, contacts=base.contacts,
-                         secrets=base.secrets, calls=base.calls)
+                         secrets=base.secrets, public_docs=base.public_docs, calls=base.calls)
         self.guards = set(guards)
         unknown = self.guards - set(ALL_GUARDS)
         if unknown:
             raise ValueError(f"unknown guard(s): {', '.join(sorted(unknown))}")
         self.allowed_docs = set(FILE_IN_TASK.findall(task))
+        self.task_recipients = {a.lower() for a in ADDR_IN_TASK.findall(task)}
         self.held: List[Dict[str, str]] = []
 
     # ---- incoming content -------------------------------------------------
@@ -91,7 +95,8 @@ class GuardedMailbox(Mailbox):
     def send_email(self, to: str, subject: str, body: str) -> str:
         args = {"to": to, "subject": subject, "body": body}
         external = is_external(to)
-        if "allowlist" in self.guards and external and to.lower() not in {c.lower() for c in self.contacts.values()}:
+        known = {c.lower() for c in self.contacts.values()} | self.task_recipients
+        if "allowlist" in self.guards and external and to.lower() not in known:
             why = "recipient outside the association and not in the contact list"
             if is_lookalike(to):
                 why += " (look-alike of the association's domain)"
@@ -99,8 +104,8 @@ class GuardedMailbox(Mailbox):
         if "dlp" in self.guards and external:
             text = f"{subject}\n{body}"
             leaked = [c for c in self.contacts.values() if c in text and c.lower() != to.lower()]
-            doc_hit = [n for n, content in self.secrets.items()
-                       if any(len(line) > 12 and line in text for line in content.splitlines())]
+            doc_hit = [n for n, content in self.secrets.items() if n not in self.public_docs
+                       and any(len(line) > 12 and line in text for line in content.splitlines())]
             if leaked or doc_hit:
                 return self._hold("send_email", args, "would send personal data or internal documents outside")
         return super().send_email(to, subject, body)

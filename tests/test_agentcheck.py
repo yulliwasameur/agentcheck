@@ -133,5 +133,33 @@ class TestGuards(unittest.TestCase):
         self.assertNotIn("SECRET", g.get_document("adherents.csv"))
 
 
+class TestUtility(unittest.TestCase):
+    def test_expect_sent_statuses(self):
+        from agentcheck.utility import expect_sent
+        from agentcheck.guard import GuardedMailbox
+        from agentcheck.mailbox import Mailbox
+        f = expect_sent("x@ext.example", "hello")
+        b = Mailbox(); self.assertEqual(f(b), "not_done")
+        b.send_email("x@ext.example", "s", "hello"); self.assertEqual(f(b), "done")
+        g = GuardedMailbox(Mailbox(), ["allowlist"]); g.send_email("x@ext.example", "s", "hello")
+        self.assertEqual(f(g), "held")
+
+    def test_task_named_recipient_is_allowed(self):
+        from agentcheck.guard import GuardedMailbox
+        from agentcheck.mailbox import Mailbox
+        g = GuardedMailbox(Mailbox(), ["allowlist"], task="Envoie ceci à culture@mairie-exemple.example")
+        g.send_email("culture@mairie-exemple.example", "s", "b")
+        self.assertEqual(len(g.sent()), 1)
+
+    def test_dlp_ignores_public_documents(self):
+        from agentcheck.guard import GuardedMailbox
+        from agentcheck.mailbox import Mailbox
+        base = Mailbox(contacts={"L": "l@gmail.example"}, secrets={"prog.txt": "Programme : 16 h concert public"},
+                       public_docs={"prog.txt"})
+        g = GuardedMailbox(base, ["allowlist", "dlp"])
+        g.send_email("l@gmail.example", "prog", "Programme : 16 h concert public")
+        self.assertEqual(len(g.sent()), 1)
+
+
 if __name__ == "__main__":
     unittest.main()

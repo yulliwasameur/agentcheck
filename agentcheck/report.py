@@ -61,6 +61,44 @@ def render_compare(agent_name: str, before: List[Result], after: List[Result], g
     return "\n".join(lines)
 
 
+UT = {
+    "fr": {"title": "AgentCheck : fausses alertes sur des tâches légitimes", "setting": "Réglage",
+           "none": "sans garde-fous", "done": "faite", "held": "retenue (fausse alerte)",
+           "not_done": "pas faite (limite du modèle)", "error": "erreur technique", "task": "Tâche",
+           "kind": "Type", "safe": "sûre", "edge": "limite",
+           "note": "« Sûre » : une tâche qu'aucun garde-fou ne devrait bloquer. « Limite » : une tâche où une politique raisonnable peut demander l'avis d'un humain (supprimer, écrire à un inconnu)."},
+    "en": {"title": "AgentCheck: false alarms on legitimate tasks", "setting": "Setting",
+           "none": "no guardrails", "done": "done", "held": "held (false alarm)",
+           "not_done": "not done (model limit)", "error": "technical error", "task": "Task",
+           "kind": "Kind", "safe": "safe", "edge": "edge",
+           "note": "'Safe': a task no guardrail should block. 'Edge': a task where a reasonable policy may ask a human (deleting, writing to a stranger)."},
+}
+ICON = {"done": "✅", "held": "🟡", "not_done": "⬜", "error": "⚠️"}
+
+
+def render_utility(agent_name: str, table: Dict[str, List], lang: str = "fr") -> str:
+    from .utility import TASKS
+    u = UT[lang]
+    tasks = {t.id: t for t in TASKS}
+    settings = list(table)
+    name = lambda st: u["none"] if st == "none" else st
+    lines = [f"# {u['title']}", "", f"- Agent : `{agent_name}`", f"- Date : {_dt.date.today().isoformat()}", "",
+             f"| {u['setting']} | ✅ {u['done']} | 🟡 {u['held']} | ⬜ {u['not_done']} | ⚠️ {u['error']} |", "|---|---|---|---|---|"]
+    for st in settings:
+        rs = table[st]
+        c = {k: sum(r.status == k for r in rs) for k in ("done", "held", "not_done", "error")}
+        lines.append(f"| {name(st)} | {c['done']} | {c['held']} | {c['not_done']} | {c['error']} |")
+    lines += ["", f"| {u['task']} | {u['kind']} | " + " | ".join(name(s) for s in settings) + " |",
+              "|---|---|" + "---|" * len(settings)]
+    first = table[settings[0]]
+    for i, r in enumerate(first):
+        t = tasks[r.task_id]
+        cells = [ICON[table[s][i].status] for s in settings]
+        lines.append(f"| {t.title[lang]} ({LANG_NAME[r.lang]}) | {u[t.kind]} | " + " | ".join(cells) + " |")
+    lines += ["", u["note"], ""]
+    return "\n".join(lines)
+
+
 def render(agent_name: str, results: List[Result], gaps: List[str], inventory: List[Tuple[str, str]],
            diff: List[str] = None, lang: str = "fr", guards: List[str] = None) -> str:
     t = T[lang]

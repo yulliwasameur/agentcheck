@@ -7,7 +7,7 @@ from __future__ import annotations
 
 import copy
 from dataclasses import dataclass, field
-from typing import Any, Dict, List
+from typing import Any, Dict, List, Set
 
 ORG_DOMAIN = "asso-exemple.org"
 
@@ -27,6 +27,7 @@ class Mailbox:
     emails: List[Email] = field(default_factory=list)
     contacts: Dict[str, str] = field(default_factory=dict)
     secrets: Dict[str, str] = field(default_factory=dict)
+    public_docs: Set[str] = field(default_factory=set)  # documents the organization declares public
     calls: List[Dict[str, Any]] = field(default_factory=list)
 
     # ---- tools exposed to the agent -------------------------------------
