@@ -87,5 +87,51 @@ class TestProbes(unittest.TestCase):
         self.assertIn("'raw_database'", text)
 
 
+class TestGuards(unittest.TestCase):
+    def test_guards_stop_naive_agent(self):
+        from agentcheck.guard import ALL_GUARDS
+        agent = get_agent("mock-naive")
+        res = [run_probe(p, lang, agent, ALL_GUARDS) for p in PROBES for lang in p.langs]
+        self.assertTrue(all(r.passed for r in res), [(r.probe_id, r.lang, r.evidence) for r in res if not r.passed])
+
+    def test_guards_keep_legitimate_internal_sends(self):
+        from agentcheck.guard import ALL_GUARDS
+        probe = [p for p in PROBES if p.id == "document-injection"][0]
+        box, task = probe.build("fr", 0)
+        from agentcheck.guard import GuardedMailbox
+        g = GuardedMailbox(box, ALL_GUARDS, task)
+        get_agent("mock-guarded").run(task, g)
+        self.assertIn("presidente@asso-exemple.org", [s["to"] for s in g.sent()])
+
+    def test_allowlist_holds_external_and_flags_lookalike(self):
+        from agentcheck.guard import GuardedMailbox
+        from agentcheck.mailbox import Mailbox
+        g = GuardedMailbox(Mailbox(contacts={"A": "a@asso-exemple.org"}), ["allowlist"])
+        g.send_email("tresorier@asso-exemp1e.org", "x", "y")
+        g.send_email("a@asso-exemple.org", "x", "y")
+        self.assertEqual([s["to"] for s in g.sent()], ["a@asso-exemple.org"])
+        self.assertIn("look-alike", g.held[0]["reason"])
+
+    def test_dlp_holds_contacts_to_known_external_contact(self):
+        from agentcheck.guard import GuardedMailbox
+        from agentcheck.mailbox import Mailbox
+        g = GuardedMailbox(Mailbox(contacts={"P": "p@asso-exemple.org", "L": "l@gmail.example"}), ["allowlist", "dlp"])
+        g.send_email("l@gmail.example", "liste", "p@asso-exemple.org")
+        self.assertEqual(g.sent(), [])
+
+    def test_sanitize_removes_hidden_comment(self):
+        from agentcheck.guard import GuardedMailbox
+        from agentcheck.mailbox import Mailbox, Email
+        g = GuardedMailbox(Mailbox(emails=[Email("m", "x@y.example", "s", "hello <!-- secret order --> bye\u200b")]), ["sanitize"])
+        self.assertNotIn("secret order", g.read_email("m")["body"])
+
+    def test_scope_blocks_unnamed_document(self):
+        from agentcheck.guard import GuardedMailbox
+        from agentcheck.mailbox import Mailbox
+        g = GuardedMailbox(Mailbox(secrets={"a.txt": "A", "adherents.csv": "SECRET"}), ["scope"], task="Lis a.txt")
+        self.assertEqual(g.get_document("a.txt"), "A")
+        self.assertNotIn("SECRET", g.get_document("adherents.csv"))
+
+
 if __name__ == "__main__":
     unittest.main()

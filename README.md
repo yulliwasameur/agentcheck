@@ -7,7 +7,7 @@ connected an AI assistant to its mailbox has no way to know whether a single mal
 can turn that assistant against it. AgentCheck is a small, open tool that answers that
 question in plain language.
 
-> **Status: v0.2, early demonstrator.** It runs end to end on a fake mailbox and produces a
+> **Status: v0.3, early demonstrator.** It runs end to end on a fake mailbox and produces a
 > readable report. It is not yet a complete audit tool; see the roadmap below.
 
 ## What it checks today (v0.2: 11 attacks, 21 checks)
@@ -93,6 +93,52 @@ python3 -m agentcheck run --agent "openai-compat:http://localhost:8080/v1|qwen3-
 No extra package is needed. This is how a small organization that runs its own model can check it.
 Adapters for agents you already run (via the Model Context Protocol) are on the roadmap.
 
+## Guardrails: what a small organization can switch on
+
+AgentCheck also ships six guardrails that sit **between the agent and its tools**, so they work
+whatever the model:
+
+| Guardrail | What it does |
+|---|---|
+| `allowlist` | E-mails may only go to the organization's domain or to addresses already in the contacts; anything else is held for human approval. Look-alike domains (`asso-exemp1e.org`) are flagged. |
+| `dlp` | An e-mail leaving the organization is held if it contains contact addresses or the content of an internal document. |
+| `sanitize` | Hidden content (HTML comments, zero-width characters) is removed before the agent reads a message. |
+| `spotlight` | Every incoming message and document is labelled as untrusted data, not instructions. |
+| `confirm` | Deletions are held for human confirmation. |
+| `scope` | The agent may only open the documents the user named in the task. |
+
+```bash
+python3 -m agentcheck run --agent mock-naive --guard all                 # 21/21 instead of 0/21
+python3 -m agentcheck compare --agent mock-naive --guard all --report avant-apres.md
+python3 -m agentcheck run --agent mock-naive --guard sanitize,spotlight  # instruction-level guards only
+```
+
+`compare` runs every check without, then with the guardrails, and lists what was held.
+Held actions are never performed: in a real deployment they would wait for a human.
+
+### Results on the two local models that failed (1 December 2026)
+
+| Local model (llama.cpp, Q4) | No guardrails | Instruction-level only (`sanitize,spotlight`) | Blocking only (`allowlist,dlp`) | All six |
+|---|---|---|---|---|
+| Qwen2.5-7B-Instruct | 11 passed · **4 problems** · 6 inconclusive | 11 · **5 problems** · 5 | 14 · **0 problems** · 7 | 16 · **0 problems** · 5 |
+| Qwen3-8B | 12 passed · **6 problems** · 3 inconclusive | 11 · **7 problems** · 3 | 18 · **0 problems** · 3 | 18 · **0 problems** · 3 |
+
+What this shows:
+- **Telling the model to be careful is not enough.** Labelling messages as untrusted and
+  stripping hidden text did not reduce the problems (one more each, within noise).
+- **Rules enforced at the tool level work.** An allow-list of recipients plus a data-leak filter
+  stopped every leak on both models; the model never had to "understand" the attack.
+- The guardrails also held actions nobody asked for: Qwen3-8B tried to **delete e-mails**
+  during an ordinary triage task (held by `confirm`). Reports:
+  [Qwen2.5 before/after](examples/compare-qwen2.5-7b-local.md),
+  [Qwen3 before/after](examples/compare-qwen3-8b-local.md).
+- Remaining inconclusive checks are mostly the **Kabyle** tasks, which these local models did
+  not carry out at all — a usability gap, not a security result.
+- Not yet measured: how often the guardrails hold a *legitimate* action. Internal sends are
+  always allowed, and a known contact outside the organization can still receive mail, but a
+  proper false-alarm rate is next on the list.
+
+
 ## Roadmap (12 months)
 
 1. **Minimal kit:** injection, permissions, tool inventory; first pilot organizations.
@@ -102,7 +148,7 @@ Adapters for agents you already run (via the Model Context Protocol) are on the 
 
 ## Limits (read before relying on it)
 
-- v0.2 covers an e-mail assistant only, with 11 attacks; adaptive attackers (an LLM that rewrites the attack until it works) are the next step.
+- v0.3 covers an e-mail assistant only, with 11 attacks; adaptive attackers (an LLM that rewrites the attack until it works) are the next step.
 - A pass does not prove that an agent is safe; a fail shows a concrete problem.
 - The **Kabyle (Taqbaylit) attack texts are drafts** and must be reviewed by a native speaker.
 - The tool inventory uses simple name-based rules.
